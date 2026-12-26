@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-VERSION = "1.2.2"
+VERSION = "1.2.3"
 PUBLIC = Path(__file__).resolve().parent / "public"
 PLUGIN_PORT = 3080
 

@@ -18,7 +18,7 @@
   --shadow: 0 2px 12px rgb(0 0 0 / .1);
   --accent: var(--blue);
   --background: color-mix(in srgb, var(--surface), var(--accent) 8%);
-  --tab-space: 96px;
+  --tab-space: 80px;
   color-scheme: light dark;
   accent-color: var(--accent);
   font: 17px/1.3 -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
@@ -67,13 +67,13 @@ a { color: inherit; text-decoration: none; }
 
 /* --- Tabs --- */
 
+/* Opaque, Safari on iOS then uses its colour for the area behind the address bar as well. */
 nav {
-  position: fixed; z-index: 10; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); translate: -50%;
-  display: flex; padding: 4px; width: min(calc(100% - 24px), 480px); border-radius: 32px;
-  background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--shadow);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
+  position: fixed; z-index: 10; inset: auto 0 0;
+  display: flex; padding: 4px max(6px, 50% - 280px) calc(4px + env(safe-area-inset-bottom));
+  background: var(--background); border-top: 1px solid var(--fill);
 }
-nav a { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 2px; padding: 8px 0 6px; border-radius: 28px; font-size: 11px; font-weight: 600; }
+nav a { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 2px; padding: 6px 0 5px; border-radius: 14px; font-size: 11px; font-weight: 600; }
 @media (max-width: 430px) { nav a { font-size: 9.5px; letter-spacing: -.02em; } }
 nav a .icon { width: 24px; height: 24px; }
 nav a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -86,7 +86,8 @@ nav a[aria-current] { color: var(--accent); background: var(--fill); }
 @media (min-width: 900px) {
   :root { --tab-space: 24px; }
   body { padding-left: 232px; }
-  nav { left: 12px; top: 12px; bottom: 12px; translate: none; width: 208px; flex-direction: column; gap: 4px; padding: 16px 10px; border-radius: 24px; }
+  nav { inset: 12px auto 12px 12px; width: 208px; flex-direction: column; gap: 4px; padding: 16px 10px; border-radius: 24px;
+    background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--shadow); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); }
   nav a { flex: none; display: flex; align-items: center; gap: 12px; padding: 11px 14px; font-size: 16px; border-radius: 16px; }
 }
 
