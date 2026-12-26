@@ -74,7 +74,7 @@ nav {
   -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
 }
 nav a { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 2px; padding: 8px 0 6px; border-radius: 28px; font-size: 11px; font-weight: 600; }
-@media (max-width: 430px) { nav a { font-size: 9.5px; } }
+@media (max-width: 430px) { nav a { font-size: 9.5px; letter-spacing: -.02em; } }
 nav a .icon { width: 24px; height: 24px; }
 nav a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 nav a[aria-current] { color: var(--accent); background: var(--fill); }
@@ -357,8 +357,9 @@ input[role=switch]:checked::before { translate: 20px; }
 .form-row.problem strong { color: var(--recording); } .problem p { font-size: 13px; color: var(--secondary); white-space: pre-line; }
 .stepper { display: flex; border-radius: 99px; background: var(--fill); }
 .stepper button { width: 48px; height: 34px; }
-.swatches { display: grid; grid-template-columns: repeat(8, minmax(0, 44px)); justify-content: space-between; padding: 4px 12px 14px; }
-.swatch { aspect-ratio: 1; padding: 3px; border-radius: 50%; border: 2px solid transparent; }
+.swatches { display: flex; justify-content: space-between; padding: 4px 12px 14px; container-type: inline-size; }
+/* Not with aspect-ratio, Safari stretches such buttons. */
+.swatch { --size: min(44px, 11.5cqw); flex: none; width: var(--size); height: var(--size); padding: 3px; border-radius: 50%; border: 2px solid transparent; }
 .swatch .icon { display: block; width: 100%; height: 100%; padding: 20%; border-radius: 50%; background: var(--accent); color: transparent; stroke-width: 3.5; }
 .swatch[aria-pressed=true] { border-color: var(--accent); } .swatch[aria-pressed=true] .icon { color: #fff; }
 
