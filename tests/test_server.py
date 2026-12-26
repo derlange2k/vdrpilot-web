@@ -79,6 +79,19 @@ class ServerTest(unittest.TestCase):
 
     # Requests to the plugin
 
+    def test_picture_position(self):
+        self.configure()
+        self.assertEqual(self.ask("GET", "/recording/1/picture.jpg?width=640")[0], 200)
+        self.assertEqual(self.headers["X-Position"], "1800000")
+
+    def test_change_timer(self):
+        self.configure()
+        timer = self.ask("GET", "/api/timers")[1]["timers"][1]
+        change = f"/api/timers/2?start={timer['start']}&title=Neuer%20Ordner~A%2BB&newStart={timer['start']}&newStop={timer['stop'] + 60}"
+        self.assertEqual(self.ask("POST", change)[0], 200)
+        changed = self.ask("GET", "/api/timers")[1]["timers"][1]
+        self.assertEqual((changed["title"], changed["stop"]), ("Neuer Ordner~A+B", timer["stop"] + 60))
+
     def test_pass_on(self):
         self.assertEqual(self.code("GET", "/api/info"), (503, "not_configured"))
         self.configure()

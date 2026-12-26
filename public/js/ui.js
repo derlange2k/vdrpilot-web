@@ -73,6 +73,12 @@ const paths = {
   'back10': 'M8 3L5 6l3 3M5 6h7a7.5 7.5 0 1 1-7.5 7.5',
   'ahead30': 'M16 3l3 3-3 3M19 6h-7a7.5 7.5 0 1 0 7.5 7.5',
   'picture': 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M15.5 9h.01',
+  'stack': 'M4 9h16v11H4zM6 6h12M8 3h8',
+  'repeat': 'M17 2.5l3.5 3.5L17 9.500M3.500 11.500V9A3 3 0 0 1 6.500 6h14M7 21.500L3.500 18 7 14.500M20.500 12.500V15a3 3 0 0 1-3 3h-14',
+  'folder': 'M3 6h6l2 2.500h10V19H3z',
+  'disk': 'M4 13.500h16v6H4zM4 13.500L6.500 5h11L20 13.500M16.500 16.500h.01',
+  'paused': 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M10 9v6M14 9v6',
+  'pencil': 'M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19zM14 6.500l3.500 3.500',
   'more': 'M5.5 12h.01M12 12h.01M18.5 12h.01',
 };
 
@@ -131,7 +137,7 @@ export const placeholder = (symbol, title, text, action) => h('div', { class: 'p
 function open(dialog, onclose) {
   // The player covers everything in fullscreen, so dialogs have to be inside it.
   (document.fullscreenElement ?? document.body).append(dialog);
-  dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener('click', (event) => { if (event.target === dialog && !('keep' in dialog.dataset)) dialog.close(); });
   dialog.addEventListener('close', () => {
     dialog.remove();
     onclose?.();
@@ -223,6 +229,9 @@ export function render(container, ...children) {
   container.replaceChildren(...children.flat(Infinity).filter(Boolean));
   if (key) container.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
 }
+
+/** Address of the screen that each sub-screen was opened from. */
+export const parents = new Map();
 
 /** Title bar of a screen, with a link back in sub-screens. */
 export function header({ title, subtitle, back, actions = [], large = false }) {

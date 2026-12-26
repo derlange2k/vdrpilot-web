@@ -2,25 +2,27 @@
 
 A web app to control and watch [VDR](https://www.tvdr.de) (Video Disk Recorder) in the browser: on computers, phones and tablets. It is the counterpart of the iOS app VDR Pilot with the same features and needs the VDR plugin [vdrpilot](https://github.com/derlange2k/vdr-plugin-vdrpilot).
 
-- **Now:** what's on every channel, now or at a chosen time, with search
-- **Programme guide** for each channel, set and delete timers with lead and lag time
+- **Now:** what's on every channel, now or at a chosen time, by channel group, with recording, switching, repeats and live TV on every tile
+- **Search** in the programmes of all channels, by title or with descriptions, and for repeats of a programme
+- **Programme guide** for each channel, set timers with lead and lag time
+- **Timers:** all timers by day, also repeating ones; change, switch off and delete them
 - **Live TV** with channel switching, audio track selection, full screen, picture in picture and AirPlay
-- **Recordings:** search, sort, details with a preview picture, stream, play on the TV, delete
+- **Recordings:** preview pictures or short clips, free disk space, search, sort, details, stream, play on the TV, delete
 - **Remote control** with the current TV picture and all keys
-- **Settings:** find the VDR on the network, access through a reverse proxy with user and password, accent colour, picture refresh and quality
+- **Settings:** find the VDR on the network, access through a reverse proxy with user and password, accent colour, previews, picture refresh and quality
 - Light and dark appearance; English, German, Spanish, French and Italian
 
 It is plain HTML, CSS and JavaScript. There is nothing to build and nothing is loaded from other servers.
 
 ## Requirements
 
-- VDR with the plugin vdrpilot, version 0.8.0 or later recommended (default port 3080)
+- VDR with the plugin vdrpilot, version 0.17.0 or later recommended (default port 3080). With older versions some features are missing, see [below](#versions-of-the-plugin).
 - For the web server: Python 3.9 or later without additional packages, *or* an existing Apache
 - A current browser: Safari, Chrome, Edge or Firefox. Browsers without H.264/AAC support, such as some Chromium builds, can't play the streams.
 
 ## Quick start
 
-On the VDR or any other computer on the network:
+On the VDR or any other computer on the network (this repository is private, so git needs a login or an SSH key with access to it):
 
 ```sh
 git clone https://github.com/derlange2k/vdrpilot-web.git
@@ -58,6 +60,10 @@ sudo cp /opt/vdrpilot-web/deploy/vdrpilot-web.service /etc/systemd/system/
 sudo systemctl enable --now vdrpilot-web
 ```
 
+### Update
+
+Run `git pull` in the directory, restart `server.py` and reload the page.
+
 ## HTTPS and access from outside
 
 `server.py` has no login of its own: everyone in the allowed networks can use the VDR. From outside, use a VPN or a reverse proxy **with HTTPS and a login**. Start `server.py` with `--bind 127.0.0.1 --host vdr.example.com` then, with the public name of the proxy.
@@ -82,12 +88,25 @@ Never remove the header unconditionally. Any website could control your VDR then
 
 The app has to be on the same host as the plugin's API. The VDR can't be chosen in the app in this case.
 
+## Versions of the plugin
+
+| Feature | Plugin |
+| --- | --- |
+| Descriptions in "Now", repeats | 0.10 |
+| Changing timers, weekdays and next recording of repeating timers | 0.11 |
+| Channel groups | 0.12 |
+| Clips of recordings | 0.13 |
+| Free disk space | 0.14 |
+| Search in the whole programme guide | 0.17 |
+
 ## Differences from the iOS app
 
 - The address of the VDR is stored on the web server and applies to all browsers that use it. All other settings are stored in each browser. The password for a reverse proxy is stored on the server, readable only by its user, and never sent back to a browser.
 - AirPlay is only available in Safari.
 - On iPhone and iPad the volume can only be changed with the device's buttons, and Safari on the iPhone has no full screen mode for web pages.
 - Timers are set with the button next to a programme instead of swiping, lists are refreshed with a button instead of pulling.
+- Preview pictures and clips are kept in each browser, clips only of the last 60 recordings shown.
+- There are no widgets for the home screen.
 - Haptic feedback is only available on Android.
 
 ## Keyboard shortcuts in the player
@@ -108,6 +127,8 @@ python3 -m unittest discover -s tests   # tests of server.py
 python3 tests/mock_vdr.py --port 3999   # a pretended VDR with sample data
 python3 server.py --vdr http://127.0.0.1:3999
 ```
+
+With `--old` the pretended VDR behaves like version 0.8 of the plugin, `--clip FILE` sets the preview of its recordings.
 
 ## License
 

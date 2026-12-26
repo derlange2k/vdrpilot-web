@@ -37,7 +37,12 @@ function appearance() {
     value.textContent = t(accents[settings.accent]);
     for (const swatch of swatches) swatch.setAttribute('aria-pressed', String(swatch.dataset.accent === settings.accent));
   };
-  return { element: screen(t('Darstellung'), group(undefined, [h('div', { class: 'form-row' }, h('span', null, t('Akzentfarbe')), value), h('div', { class: 'swatches' }, swatches)])), update };
+  const clips = h('div');
+  const updateClips = () => render(clips, group(t('Aufnahmen'),
+    [row(t('Vorschau'), select([['false', t('Standbild')], ['true', t('Kurzer Clip')]], settings.showsClips, (choice) => { store.set('showsClips', choice === 'true'); updateClips(); }))],
+    settings.showsClips && t('Clips brauchen das Plugin vdrpilot ab Version 0.13 und je einige hundert KB. Bei „Bewegung reduzieren“ erscheint das Standbild.')));
+  updateClips();
+  return { element: screen(t('Darstellung'), group(undefined, [h('div', { class: 'form-row' }, h('span', null, t('Akzentfarbe')), value), h('div', { class: 'swatches' }, swatches)]), clips), update };
 }
 
 const select = (options, selected, onchange) => h('select', { onchange: (event) => onchange(event.target.value) },
@@ -180,9 +185,11 @@ function serverScreen() {
       else if (isFirst) search.update();
     }
     render(status, state.connection !== 'notConfigured' && group(t('Status'), [connectionRow(),
-      state.serverInfo && h('div', { class: 'form-row' }, h('span', null, t('Server')), h('em', null, state.serverInfo))]));
+      state.serverInfo && h('div', { class: 'form-row' }, h('span', null, t('Server')), h('em', null, state.serverInfo)),
+      state.pluginVersion && h('div', { class: 'form-row' }, h('span', null, t('Plugin')), h('em', null, `vdrpilot ${state.pluginVersion}`))]));
   }
 
+  store.refreshServerInfo();
   return { element: screen(t('VDR Server'), form), update, destroy: () => search.stop() };
 }
 

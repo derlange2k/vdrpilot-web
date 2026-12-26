@@ -402,6 +402,7 @@ function open() {
   stoppedInBackground = false;
   view.element.classList.add('open');
   document.body.classList.add('player-open');
+  document.dispatchEvent(new Event('playerchange'));
   for (const element of document.querySelectorAll('body > nav, body > main')) element.inert = true;
   // The browser's back button closes the player.
   if (!history.state?.player) history.pushState({ player: true }, '');
@@ -421,6 +422,7 @@ function hide(goBack) {
   clearTimeout(hideTimer);
   view.element.classList.remove('open');
   document.body.classList.remove('player-open');
+  document.dispatchEvent(new Event('playerchange'));
   for (const element of document.querySelectorAll('body > nav, body > main')) element.inert = false;
   if (document.fullscreenElement === view.element) document.exitFullscreen().catch(() => {});
   if (goBack && history.state?.player) history.back();

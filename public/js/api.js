@@ -21,6 +21,9 @@ const withoutSelectors = (text) => text.replace(/[\uFE0E\uFE0F]/g, '');
 
 // --- Requests ---
 
+/** The plugin doesn't take a "+" for a space, unlike the usual servers. */
+const queryText = (query) => String(new URLSearchParams(query)).replaceAll('+', '%20');
+
 function describe({ error, message }) {
   switch (error) {
     case 'no_tuner': return t('Kein Tuner frei. Der VDR nimmt gerade auf oder zeigt einen anderen Sender.');
@@ -36,8 +39,11 @@ function describe({ error, message }) {
     case 'no_encoder': return t('Auf dem VDR fehlt ein passender Video-Encoder.');
     case 'unreadable': case 'unplayable': case 'old_format': return t('Diese Aufnahme kann nicht wiedergegeben werden.');
     case 'keys_disabled': case 'too_many_keys': return t('Der VDR nimmt gerade keine Tasten an.');
-    case 'changed': case 'unknown_timer': case 'unknown_recording':
+    case 'changed': case 'unknown_timer': case 'unknown_recording': case 'unknown_event':
       return t('Die Liste ist nicht mehr aktuell. Bitte aktualisieren und noch einmal versuchen.');
+    case 'bad_timer': return t('Der VDR nimmt diese Angaben nicht an. Prüfe Titel, Beginn und Ende.');
+    case 'timer_recording': return t('Die Aufnahme läuft bereits, daher lässt sich nur noch das Ende ändern.');
+    case 'timer_automatic': return t('Der VDR passt die Zeiten dieses Timers selbst an das Programm an.');
     case 'in_use_timer': return t('Die Aufnahme läuft noch.');
     case 'in_use_replay': return t('Die Aufnahme wird gerade abgespielt.');
     case 'in_use': return t('Die Aufnahme wird gerade bearbeitet.');
@@ -64,13 +70,13 @@ function failure(reply) {
 }
 
 async function load(path, { query, method = 'GET', timeout = 35, signal, body } = {}) {
-  const url = query ? `${path}?${new URLSearchParams(query)}` : path;
+  const url = query ? `${path}?${queryText(query)}` : path;
   const signals = [AbortSignal.timeout(timeout * 1000)];
   if (signal) signals.push(signal);
   let reply;
   try {
     reply = await fetch(url, { method, body, signal: AbortSignal.any(signals), cache: 'no-store' });
-    if (reply.ok) return { type: reply.headers.get('Content-Type') ?? '', data: await reply.blob() };
+    if (reply.ok) return { headers: reply.headers, data: await reply.blob() };
   } catch (error) {
     if (error.name === 'TimeoutError') throw new VDRError('connection', t('Der VDR antwortet nicht (Zeitüberschreitung).'), 'timeout');
     if (error.name === 'AbortError') throw error;
@@ -108,7 +114,7 @@ async function since(version, message, request) {
 
 // --- Data ---
 
-const channel = (c) => ({ number: c.number, id: c.id, name: c.name ?? '', isRadio: c.radio ?? false });
+const channel = (c) => ({ number: c.number, id: c.id, name: c.name ?? '', isRadio: c.radio ?? false, group: c.group });
 
 function event(e) {
   const start = date(e.start);
@@ -118,6 +124,7 @@ function event(e) {
   };
 }
 
+const entries = (reply) => reply.events.map((entry) => ({ channelID: entry.channel, event: event(entry.event) }));
 const eventsByChannel = (reply) => new Map(reply.events.map((entry) => [entry.channel, event(entry.event)]));
 
 function format({ width, height }) {
@@ -138,47 +145,75 @@ function recording(r) {
     title: clean(parts.at(-1) ?? r.name ?? ''),
     folder: parts.length > 1 ? parts.slice(0, -1).map(clean).join(' / ') : undefined,
     length: minutes === undefined ? undefined : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`,
-    format: format(r),
+    format: format(r), hasDolby: r.dolby ?? false,
   };
 }
 
-const timer = (r) => ({
-  id: r.id, channel: r.channel, title: r.title ?? '', start: date(r.start), stop: date(r.stop),
-  isActive: r.active ?? false, isRecording: r.recording ?? false,
-});
+function timer(r) {
+  const title = r.title ?? '';
+  const parts = title.split('~').map((part) => part.trim()).filter(Boolean);
+  return {
+    id: r.id, channel: r.channel, title, start: date(r.start), stop: date(r.stop),
+    isActive: r.active ?? false, isRecording: r.recording ?? false,
+    name: parts.at(-1) ?? title, folder: parts.length > 1 ? parts.slice(0, -1).join(' / ') : undefined,
+    // Repeating timers have no start. Since version 0.11 the plugin tells their days and next recording.
+    isRepeating: r.start === undefined, days: r.days,
+    begin: date(r.start ?? r.nextStart), end: date(r.stop ?? r.nextStop),
+  };
+}
 
 const id = encodeURIComponent;
+
+/** Bytes of the descriptions shown in "Jetzt" (plugin 0.10). */
+const EXCERPT = 300;
+
+function noneIfMissing(error) {
+  if (error.kind === 'command' || error.code === 'not_found') return {};
+  throw error;
+}
 
 export const vdr = {
   async info() {
     const info = await get('/api/info', { timeout: 12 });
     if (!info.vdr) throw notThePlugin();
-    return { vdr: info.vdr, name: info.name, channel: info.channel && channel(info.channel) };
+    return { vdr: info.vdr, name: info.name, plugin: info.plugin, channel: info.channel && channel(info.channel) };
   },
   channels: async () => (await get('/api/channels')).channels.map(channel),
-  presentEvents: async () => eventsByChannel(await get('/api/epg/now')),
+  presentEvents: async () => eventsByChannel(await get('/api/epg/now', { query: { text: EXCERPT } })),
   eventsAt: (when) => since('0.4', t('Für die Auswahl einer Uhrzeit braucht der VDR das Plugin vdrpilot ab Version 0.4.'),
-    async () => eventsByChannel(await get(`/api/epg/at/${seconds(when)}`))),
+    async () => eventsByChannel(await get(`/api/epg/at/${seconds(when)}`, { query: { text: EXCERPT } }))),
   schedule: async (channelID) => (await get(`/api/epg/${id(channelID)}`)).events.map(event),
+  /** Other programmes with the same title on all channels. */
+  repeats: (channelID, eventID) => since('0.10', t('Für die Suche nach Wiederholungen braucht der VDR das Plugin vdrpilot ab Version 0.10.'),
+    async () => entries(await get(`/api/epg/repeats/${id(channelID)}/${eventID}`))),
+  /** Searches the programmes of all channels (plugin 0.17). */
+  async search(text, inDescriptions, signal) {
+    const reply = await get('/api/search', { query: { q: withoutSelectors(text), descriptions: inDescriptions ? 1 : 0 }, signal });
+    return { entries: entries(reply), hasMore: reply.more ?? false };
+  },
   timers: async () => (await get('/api/timers')).timers.map(timer),
   async recordings() {
     const reply = await get('/api/recordings');
-    return { list: reply.recordings.map(recording), isScanning: reply.scanning ?? false };
+    return { list: reply.recordings.map(recording), isScanning: reply.scanning ?? false, disk: reply.disk };
   },
   async recordingInfo(r) {
     const info = await get(`/api/recordings/${r.id}`);
     return { channelName: info.channelName, shortText: info.shortText, description: info.description, format: format(info) };
   },
-  /** A random picture from the middle of the recording, undefined if there is none. */
-  async recordingPicture(r) {
-    try {
-      const { data } = await load(`/recording/${r.id}/picture.jpg`, { query: { width: 1280, start: seconds(r.date) } });
-      return data;
-    } catch (error) {
-      if (error.kind === 'command' || error.code === 'not_found') return undefined;
-      throw error;
-    }
+  /**
+   * A picture of the recording, undefined if there is none. Without a position the plugin chooses
+   * one and, since version 0.13, tells it in milliseconds.
+   */
+  async recordingPicture(r, width, position) {
+    const { data, headers } = await load(`/recording/${r.id}/picture.jpg`, {
+      query: { width, start: seconds(r.date), ...(position === undefined ? {} : { position }) },
+    }).catch(noneIfMissing);
+    const told = headers?.get('X-Position');
+    return data && { data, position: told ? Number(told) : undefined };
   },
+  /** Five seconds without sound (plugin 0.13), undefined if there are none. */
+  recordingClip: async (r, width, position) =>
+    (await load(`/recording/${r.id}/clip.mp4`, { query: { position, width, start: seconds(r.date) } }).catch(noneIfMissing)).data,
   picture: async (query) => (await load('/grab.jpg', { query })).data,
 
   pressKey: (key) => load(`/api/key/${id(key)}`, { method: 'POST' }),
@@ -186,6 +221,18 @@ export const vdr = {
   createTimer: (channelID, start, stop, title) => load('/api/timers', {
     method: 'POST', query: { channel: channelID, start: seconds(start), stop: seconds(stop), title: withoutSelectors(title) },
   }),
+  /** Changes only what is given: title, begin and end (together), days, isActive. */
+  updateTimer: (r, { title, begin, end, days, isActive }) => since('0.11', t('Zum Ändern von Timern braucht der VDR das Plugin vdrpilot ab Version 0.11.'),
+    () => load(`/api/timers/${r.id}`, {
+      method: 'POST',
+      query: {
+        ...(r.start && { start: seconds(r.start) }),
+        ...(title !== undefined && { title: withoutSelectors(title) }),
+        ...(begin && end && { newStart: seconds(begin), newStop: seconds(end) }),
+        ...(days !== undefined && { days }),
+        ...(isActive !== undefined && { active: isActive ? 1 : 0 }),
+      },
+    })),
   // VDR assigns new numbers when it is restarted. With the start time the plugin makes
   // sure that an old list doesn't hit the wrong entry.
   deleteTimer: (r) => load(`/api/timers/${r.id}`, { method: 'DELETE', query: r.start && { start: seconds(r.start) } }),
@@ -217,7 +264,7 @@ export const vdr = {
       });
       if (test?.ok) return open;
     }
-    return `${path}?${new URLSearchParams(query)}`;
+    return `${path}?${queryText(query)}`;
   },
   /** Releases the tuner at once. Also works while the page is being closed. */
   closeStream: (client) => fetch(`/stop?${new URLSearchParams({ client })}`, { keepalive: true }).catch(() => {}),

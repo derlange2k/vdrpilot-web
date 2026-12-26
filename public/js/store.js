@@ -1,13 +1,13 @@
 // The state of the app and all actions, like VDRController in the iOS app.
 
 import { vdr, server, VDRError } from './api.js';
-import { t } from './i18n.js';
+import { contains, t } from './i18n.js';
 
 // --- Settings of this browser ---
 
 const defaults = {
   accent: 'blue', autoRefresh: true, interval: 3, resolution: 'medium', quality: 70,
-  marginBefore: 2, marginAfter: 10, fillsWidth: false, recordingOrder: 'date', remotePage: 'navigation', volume: 100,
+  marginBefore: 2, marginAfter: 10, fillsWidth: false, recordingOrder: 'date', showsClips: true, remotePage: 'navigation', volume: 100,
 };
 
 function stored() {
@@ -39,6 +39,7 @@ export const state = {
   connection: 'connecting',
   connectionError: undefined,
   serverInfo: undefined,
+  pluginVersion: undefined,
   /** Address of the VDR; undefined if another web server passes the requests on. */
   config: undefined,
   currentChannel: undefined,
@@ -49,7 +50,10 @@ export const state = {
   guideTime: undefined,
   guideTimeEvents: new Map(),
   timers: [],
+  hasLoadedTimers: false,
   recordings: [],
+  /** Space for recordings in bytes: total and free (plugin 0.14). */
+  disk: undefined,
   isLoadingChannels: false,
   isLoadingRecordings: false,
   /** Address of the last picture and when it was taken. */
@@ -75,6 +79,9 @@ function emit() {
   }, 0);
 }
 
+/** Shows the screen again after a change that isn't part of this state. */
+export const changed = () => emit();
+
 function update(changes) {
   Object.assign(state, changes);
   emit();
@@ -98,7 +105,7 @@ class Outdated extends Error {}
 
 export const isConfigured = () => state.connection !== 'notConfigured';
 
-const describeInfo = (info) => [`VDR ${info.vdr}`, info.name].filter(Boolean).join(' · ');
+const describeInfo = (info) => ({ serverInfo: [`VDR ${info.vdr}`, info.name].filter(Boolean).join(' · '), pluginVersion: info.plugin });
 
 function reset() {
   generation++;
@@ -107,9 +114,9 @@ function reset() {
   requestedGuideTime = undefined;
   lastChannelRefresh = 0;
   update({
-    connection: 'connecting', connectionError: undefined, serverInfo: undefined, currentChannel: undefined, channels: [],
+    connection: 'connecting', connectionError: undefined, serverInfo: undefined, pluginVersion: undefined, currentChannel: undefined, channels: [],
     presentEvents: new Map(), presentEventsDate: undefined, guideTime: undefined, guideTimeEvents: new Map(),
-    timers: [], recordings: [], screenshot: undefined, screenshotDate: undefined, screenshotError: undefined,
+    timers: [], hasLoadedTimers: false, recordings: [], disk: undefined, screenshot: undefined, screenshotDate: undefined, screenshotError: undefined,
   });
 }
 
@@ -135,12 +142,18 @@ export async function connect() {
     const info = await vdr.info();
     if (mine !== generation) return;
     lastChannelRefresh = Date.now();
-    update({ connection: 'connected', serverInfo: describeInfo(info), currentChannel: info.channel });
+    update({ connection: 'connected', ...describeInfo(info), currentChannel: info.channel });
   } catch (error) {
     if (mine !== generation) return;
     if (error.code === 'not_configured') update({ connection: 'notConfigured' });
     else update({ connection: 'failed', connectionError: error.message });
   }
+}
+
+/** Reads the versions again, the plugin may have been updated in the meantime. */
+export async function refreshServerInfo() {
+  if (state.connection !== 'connected') return;
+  await run(vdr.info).then((info) => update(describeInfo(info))).catch(() => {});
 }
 
 /** Runs a request and keeps the state of the connection up to date. */
@@ -151,7 +164,7 @@ async function run(request) {
     if (mine !== generation) throw new Outdated();
     if (state.connection !== 'connected') {
       update({ connection: 'connected' });
-      if (!state.serverInfo) vdr.info().then((info) => mine === generation && update({ serverInfo: describeInfo(info) })).catch(() => {});
+      if (!state.serverInfo) vdr.info().then((info) => mine === generation && update(describeInfo(info))).catch(() => {});
     }
     return result;
   } catch (error) {
@@ -300,6 +313,38 @@ export async function upcomingEvents(channel) {
   }
 }
 
+/** Adds the channels, programmes of unknown ones are left out. */
+function withChannels(entries) {
+  const channels = new Map(state.channels.map((channel) => [channel.id, channel]));
+  return entries.map(({ channelID, event }) => ({ channel: channels.get(channelID), event })).filter((entry) => entry.channel);
+}
+
+/** Searches all programmes. Returns { entries, note, failure }, or undefined if it was cancelled. */
+export async function searchGuide(text, inDescriptions, signal) {
+  try {
+    const { entries, hasMore } = await run(() => vdr.search(text, inDescriptions, signal));
+    return { entries: withChannels(entries), note: hasMore ? t('Es gibt noch mehr Treffer. Gib mehr Wörter ein, um die Suche einzugrenzen.') : undefined };
+  } catch (error) {
+    if (error instanceof Outdated || error.name === 'AbortError') return undefined;
+    if (error.code !== 'not_found') return { entries: [], failure: error.message };
+    // An older plugin: search at least the programmes that are loaded.
+    update({ connection: 'connected', connectionError: undefined });
+    return {
+      entries: state.channels.map((channel) => ({ channel, event: guideEvent(channel) })).filter(({ event }) => event && contains(event.title, text)),
+      note: t('Für die Suche im ganzen Programm braucht der VDR das Plugin vdrpilot ab Version 0.17. Bis dahin findet sie nur die Sendungen aus „Jetzt“.'),
+    };
+  }
+}
+
+/** Returns { entries, failure }. */
+export async function repeats(channelID, eventID) {
+  try {
+    return { entries: withChannels(await run(() => vdr.repeats(channelID, eventID))) };
+  } catch (error) {
+    return { entries: [], failure: error instanceof Outdated ? undefined : error.message };
+  }
+}
+
 export async function switchTo(channel) {
   try {
     await run(() => vdr.switchChannel(channel));
@@ -321,7 +366,7 @@ export function neighbor(channel, offset) {
 export async function loadTimers() {
   if (!isConfigured()) return;
   try {
-    update({ timers: await run(vdr.timers) });
+    update({ timers: await run(vdr.timers), hasLoadedTimers: true });
   } catch {
     // The programme guide remains usable without them.
   }
@@ -344,6 +389,24 @@ export async function createTimer(event, channel) {
   await loadTimers();
 }
 
+/** Returns the error message if it fails. */
+export async function updateTimer(timer, changes) {
+  let message;
+  try {
+    await run(() => vdr.updateTimer(timer, changes));
+    vibrate(20);
+  } catch (error) {
+    if (!(error instanceof Outdated)) message = error.message;
+  }
+  await loadTimers();
+  return message;
+}
+
+export async function setTimerActive(timer, isActive) {
+  const message = await updateTimer(timer, { isActive });
+  if (message) alert(t('Timer konnte nicht geändert werden.\n%@', message));
+}
+
 export async function deleteTimer(timer) {
   try {
     await run(() => vdr.deleteTimer(timer));
@@ -361,8 +424,8 @@ export async function loadRecordings() {
   if (!isConfigured()) return false;
   update({ isLoadingRecordings: true });
   try {
-    const { list, isScanning } = await run(vdr.recordings);
-    update({ recordings: list });
+    const { list, isScanning, disk } = await run(vdr.recordings);
+    update({ recordings: list, disk });
     return isScanning;
   } catch (error) {
     report(error);
@@ -389,9 +452,6 @@ export async function recordingInfo(recording) {
     report(error);
   }
 }
-
-/** Only decoration, so there is no message if it fails. */
-export const recordingPicture = (recording) => run(() => vdr.recordingPicture(recording)).catch(() => undefined);
 
 export async function deleteRecording(recording) {
   try {

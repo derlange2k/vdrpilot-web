@@ -55,6 +55,40 @@ export function tomorrow() {
   return day;
 }
 
+/** The next moment after `after` with this time of day, given as "20:15". */
+export function nextTime(text, after = new Date()) {
+  const [hours, minutes] = text.split(':').map(Number);
+  const date = new Date(after);
+  date.setHours(hours, minutes, 0, 0);
+  if (date <= after) {
+    date.setDate(date.getDate() + 1);
+    date.setHours(hours, minutes, 0, 0);
+  }
+  return date;
+}
+
+/** Bits of the weekdays, Monday is 0, in the order that is usual in this region. */
+export function weekdays() {
+  let first = 1;
+  try {
+    const region = new Intl.Locale(locale);
+    first = (region.getWeekInfo?.() ?? region.weekInfo)?.firstDay ?? 1;
+  } catch {
+    // Some browsers can't tell, Monday is fine then.
+  }
+  return Array.from({ length: 7 }, (_, index) => (first - 1 + index) % 7);
+}
+
+/** `style`: "short" or "long". The first of January 2024 was a Monday. */
+export const weekday = (bit, style = 'short') => format(new Date(2024, 0, 1 + bit), { weekday: style });
+
+/** In TB, small amounts in GB, with 1000 as on the box of a disk. */
+export function bytes(value) {
+  const isSmall = value < 1e11;
+  return new Intl.NumberFormat(locale, { style: 'unit', unit: isSmall ? 'gigabyte' : 'terabyte', maximumFractionDigits: isSmall ? 0 : 2 })
+    .format(value / (isSmall ? 1e9 : 1e12));
+}
+
 export function duration(seconds) {
   const minutes = Math.round(seconds / 60);
   const unit = (value, name) => new Intl.NumberFormat(locale, { style: 'unit', unit: name, unitDisplay: 'short' }).format(value);

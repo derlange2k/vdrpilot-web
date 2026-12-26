@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 PUBLIC = Path(__file__).resolve().parent / "public"
 PLUGIN_PORT = 3080
 
@@ -429,7 +429,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def copy(self, response):
         headers = {"X-Content-Type-Options": "nosniff"}
-        for name in ("Content-Type", "Cache-Control", "Content-Length"):
+        for name in ("Content-Type", "Cache-Control", "Content-Length", "X-Position"):
             if value := response.getheader(name):
                 headers[name] = value
         if "Content-Length" not in headers:
