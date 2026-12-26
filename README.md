@@ -1,5 +1,7 @@
 # VDR Pilot Web
 
+> **This repository is archived.** Since version 0.19.0 the web app is part of the plugin [vdrpilot](https://github.com/derlange2k/vdr-plugin-vdrpilot) and is developed there. Install the plugin and open `http://<vdr>:3080/`; neither this repository nor the option `--web` is needed any more.
+
 A web app to control and watch [VDR](https://www.tvdr.de) (Video Disk Recorder) in the browser: on computers, phones and tablets. It is the counterpart of the iOS app VDR Pilot with the same features and needs the VDR plugin [vdrpilot](https://github.com/derlange2k/vdr-plugin-vdrpilot).
 
 - **Now:** what's on every channel, now or at a chosen time, by channel group, with recording, switching, repeats and live TV on every tile
