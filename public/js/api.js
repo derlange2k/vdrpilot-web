@@ -56,7 +56,7 @@ const notThePlugin = () => new VDRError('access', t('Unerwartete Antwort. Läuft
 
 function failure(reply) {
   switch (reply.error) {
-    case 'access_denied': return new VDRError('access', t('Zugriff verweigert.\nBitte die IP-Adresse des Webservers in der vdrpilothosts.conf des VDR freigeben oder, falls es diese Datei nicht gibt, in der svdrphosts.conf.'), reply.error);
+    case 'access_denied': return new VDRError('access', t('Zugriff verweigert.\nBitte die IP-Adresse dieses Geräts, mit einem Webserver dazwischen dessen Adresse, in der vdrpilothosts.conf des VDR freigeben oder, falls es diese Datei nicht gibt, in der svdrphosts.conf.'), reply.error);
     case 'not_allowed': return new VDRError('access', t('Zugriff verweigert.\nDieser Webserver lässt dein Gerät nicht zu (Option --allow).'), reply.error);
     case 'web_page': case 'foreign_page': return new VDRError('access', t('Der Webserver leitet Anfragen dieser Seite nicht richtig weiter. Die README beschreibt, wie er eingerichtet wird.'), reply.error);
     case 'not_found': return new VDRError('access', t('Das Plugin vdrpilot auf dem VDR ist zu alt. Die App braucht Version 0.3 oder neuer.'), reply.error);

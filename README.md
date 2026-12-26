@@ -16,13 +16,35 @@ It is plain HTML, CSS and JavaScript. There is nothing to build and nothing is l
 
 ## Requirements
 
-- VDR with the plugin vdrpilot, version 0.17.0 or later recommended (default port 3080). With older versions some features are missing, see [below](#versions-of-the-plugin).
-- For the web server: Python 3.9 or later without additional packages, *or* an existing Apache
+- VDR with the plugin vdrpilot, version 0.18.0 or later recommended (default port 3080). With older versions some features are missing, see [below](#versions-of-the-plugin).
 - A current browser: Safari, Chrome, Edge or Firefox. Browsers without H.264/AAC support, such as some Chromium builds, can't play the streams.
 
 ## Quick start
 
-On the VDR or any other computer on the network (this repository is private, so git needs a login or an SSH key with access to it):
+Since version 0.18.0 the plugin delivers the app by itself. On the VDR:
+
+```sh
+sudo git clone https://github.com/derlange2k/vdrpilot-web.git /opt/vdrpilot-web
+```
+
+Start the plugin with `--web`, e.g. in `/etc/vdr/conf.d/vdrpilot.conf` on Debian and Ubuntu, and restart VDR:
+
+```ini
+[vdrpilot]
+--web=/opt/vdrpilot-web
+```
+
+Open `http://<vdr>:3080/`. The address of the device with the browser must be allowed in `vdrpilothosts.conf` in the plugin's configuration directory, or in `svdrphosts.conf` if that file doesn't exist.
+
+Behind a reverse proxy add `--host=vdr.example.com` with its public name. The examples in the [plugin's README](https://github.com/derlange2k/vdr-plugin-vdrpilot#readme) need no further changes for this app.
+
+### Update
+
+Run `git pull` in the directory and reload the page.
+
+## With its own server
+
+`server.py` is an alternative for older versions of the plugin, or if the app shall run on another computer or let you choose the VDR in the settings. It needs Python 3.9 or later without additional packages:
 
 ```sh
 git clone https://github.com/derlange2k/vdrpilot-web.git
@@ -36,7 +58,7 @@ The plugin must allow the address of the computer that runs `server.py`, not tho
 
 ### Why a server?
 
-The plugin rejects every request that comes from a web page, so that no website you visit can control your VDR. `server.py` delivers the app, passes its requests on to the plugin and does the same check itself: only its own pages may use it.
+The plugin rejects every request that comes from a web page it hasn't delivered itself, so that no website you visit can control your VDR. `server.py` delivers the app, passes its requests on to the plugin and does the same check itself: only its own pages may use it.
 
 ### Options
 
@@ -60,11 +82,9 @@ sudo cp /opt/vdrpilot-web/deploy/vdrpilot-web.service /etc/systemd/system/
 sudo systemctl enable --now vdrpilot-web
 ```
 
-### Update
+For an update run `git pull`, restart `server.py` and reload the page.
 
-Run `git pull` in the directory, restart `server.py` and reload the page.
-
-## HTTPS and access from outside
+### HTTPS and access from outside
 
 `server.py` has no login of its own: everyone in the allowed networks can use the VDR. From outside, use a VPN or a reverse proxy **with HTTPS and a login**. Start `server.py` with `--bind 127.0.0.1 --host vdr.example.com` then, with the public name of the proxy.
 
@@ -77,7 +97,7 @@ With HTTPS the app can also be installed to the home screen in all browsers, and
 
 ### Without server.py
 
-If the plugin is already behind an Apache reverse proxy, that Apache can deliver the app itself, see [deploy/apache-static.conf](deploy/apache-static.conf). The important part is to remove the `Origin` header for the app's own address, and only for this one:
+With a plugin before version 0.18.0 behind an Apache reverse proxy, that Apache can deliver the app itself, see [deploy/apache-static.conf](deploy/apache-static.conf). The important part is to remove the `Origin` header for the app's own address, and only for this one:
 
 ```apache
 SetEnvIf Origin "^https://vdr\.example\.com$" own_page
@@ -101,7 +121,7 @@ The app has to be on the same host as the plugin's API. The VDR can't be chosen 
 
 ## Differences from the iOS app
 
-- The address of the VDR is stored on the web server and applies to all browsers that use it. All other settings are stored in each browser. The password for a reverse proxy is stored on the server, readable only by its user, and never sent back to a browser.
+- With `server.py`, the address of the VDR is stored on the web server and applies to all browsers that use it. Without it, the VDR can't be chosen. All other settings are stored in each browser. The password for a reverse proxy is stored on the server, readable only by its user, and never sent back to a browser.
 - AirPlay is only available in Safari.
 - On iPhone and iPad the volume can only be changed with the device's buttons, and Safari on the iPhone has no full screen mode for web pages.
 - Timers are set with the button next to a programme instead of swiping, lists are refreshed with a button instead of pulling.

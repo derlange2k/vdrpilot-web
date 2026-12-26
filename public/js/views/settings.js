@@ -141,7 +141,7 @@ function serverScreen() {
   function show() {
     if (!state.config || state.config.fixed) {
       return render(form, group(t('Adresse'), state.config?.host && [h('div', { class: 'form-row' }, h('span', null, t('Server')), h('em', null, state.config.host))],
-        t('Der VDR ist auf dem Webserver fest eingestellt.')), status);
+        t('Der VDR ist fest eingestellt und lässt sich hier nicht ändern.')), status);
     }
     submit = h('button', { class: 'prominent' }, icon('antenna'), h('span', null, t('Verbinden')));
     const change = (action) => (on) => { action(on); show(); };
