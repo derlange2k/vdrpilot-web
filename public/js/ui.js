@@ -164,8 +164,10 @@ export function confirmDialog(title, message, action) {
 }
 
 export function sheet(...content) {
-  const dialog = h('dialog', { class: 'sheet' }, ...content);
+  const dialog = h('dialog', { class: 'sheet', tabindex: -1, autofocus: true }, ...content);
   open(dialog);
+  // Otherwise its first text field opens the keyboard on phones, Chrome ignores autofocus here.
+  dialog.focus();
   return dialog;
 }
 
